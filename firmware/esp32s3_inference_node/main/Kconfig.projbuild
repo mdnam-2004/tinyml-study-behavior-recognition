@@ -1,0 +1,34 @@
+menu "Study monitor"
+
+    config STUDY_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "myssid"
+
+    config STUDY_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "mypassword"
+
+    config STUDY_MQTT_URI
+        string "MQTT broker URI"
+        default "mqtts://192.168.137.1:8883"
+        help
+            mqtts:// verifies the broker with broker/certs/ca.crt, embedded at
+            build time. Use mqtt:// for a plain broker.
+
+    config STUDY_MQTT_TOPIC
+        string "MQTT topic"
+        default "study/behavior"
+
+    config STUDY_PUBLISH_PERIOD_MS
+        int "Periodic publish interval (ms)"
+        range 100 10000
+        default 500
+        help
+            The state is also published immediately whenever it changes.
+
+    config STUDY_DEEPWORK_MIN_S
+        int "Continuous focus time flagged as deep work (s)"
+        range 60 7200
+        default 900
+
+endmenu

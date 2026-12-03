@@ -1,0 +1,31 @@
+# ESP-IDF
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+
+# Broker keys and certificates (broker/generate_certs.sh)
+broker/certs/
+*.key
+*.csr
+*.srl
+
+# Keil MDK build output and per-user files
+firmware/stm32_sensor_hub/MDK-ARM/stm32_sensor_hub/
+firmware/stm32_sensor_hub/MDK-ARM/DebugConfig/
+*.uvguix.*
+*.uvoptx
+*.lst
+*.bak
+*.dep
+
+# GCC build
+firmware/stm32_sensor_hub/build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

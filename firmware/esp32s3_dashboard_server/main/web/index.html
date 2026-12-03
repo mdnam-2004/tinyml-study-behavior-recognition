@@ -1,0 +1,1774 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Study Monitor · Xmas</title>
+
+  <!-- mqtt.js (browser) -->
+  <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{
+      /* ===== Christmas Red Gradient Theme ===== */
+      --bg0:#12050A;
+      --bg1:#2B0A12;
+      --bg2:#4D0D18;
+      --bg3:#7A0F1C;
+
+      --card: rgba(255,255,255,.08);
+      --card2: rgba(255,255,255,.12);
+
+      --text:#FFF3F5;
+      --muted: rgba(255,243,245,.68);
+
+      --ok:#38D39F;
+      --bad:#FF4D6D;
+      --warn:#FFD166;
+
+      --shadow: 0 22px 90px rgba(0,0,0,.55);
+      --radius: 22px;
+      --blur: 16px;
+
+      --stroke: rgba(255,255,255,.16);
+      --stroke2: rgba(255,255,255,.10);
+
+      --redA:#FF2E63;
+      --redB:#FF4D6D;
+      --gold:#FFD166;
+      --ice:#B9F6FF;
+
+      /* Session/Tree synced palette (will be updated by JS per phase) */
+      --p1: rgba(255,46,99,.98);
+      --p2: rgba(255,209,102,.98);
+      --p3: rgba(56,211,159,.98);
+      --p4: rgba(185,246,255,.98);
+
+      --blinkSlow: 1.4s;
+      --blinkFast: .65s;
+    }
+
+    /* ===== Xmas Party (>= 5 sessions) ===== */
+    body.party{
+      --bg0:#140E03;
+      --bg1:#2D2006;
+      --bg2:#4A360A;
+      --bg3:#6B4E0E;
+
+      --card: rgba(255,255,255,.10);
+      --card2: rgba(255,255,255,.14);
+
+      --text:#FFF8E6;
+      --muted: rgba(255,248,230,.68);
+
+      --shadow: 0 24px 110px rgba(0,0,0,.55);
+      --stroke: rgba(255,255,255,.18);
+      --stroke2: rgba(255,255,255,.12);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+
+    body{
+      margin:0; min-height:100vh; color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      overflow-x:hidden;
+
+      /* Keep the top of the card visible */
+      align-items:flex-start;
+      justify-content:center;
+
+      background:
+        radial-gradient(1100px 700px at 18% 12%, rgba(255,46,99,.22), transparent 60%),
+        radial-gradient(900px 650px at 82% 18%, rgba(255,209,102,.14), transparent 55%),
+        radial-gradient(1000px 700px at 48% 92%, rgba(56,211,159,.12), transparent 55%),
+        linear-gradient(180deg, var(--bg0), var(--bg1) 35%, var(--bg2) 70%, #070206);
+
+      display:flex;
+      padding: 92px 24px 38px; /* top room for lights */
+      position:relative;
+    }
+
+    /* ===== Snow canvas layer ===== */
+    #snow{
+      position:fixed;
+      inset:0;
+      z-index:0;
+      pointer-events:none;
+      opacity:.9;
+      filter: drop-shadow(0 0 6px rgba(255,255,255,.08));
+    }
+
+    /* ===== Confetti (party) ===== */
+    #confetti{
+      position:fixed;
+      inset:0;
+      z-index:7;
+      pointer-events:none;
+      opacity:0;
+      transition: opacity .35s ease;
+    }
+    body.party #confetti{ opacity:1; }
+
+    /* ===== Soft vignette + subtle sparkle ===== */
+    .vignette{
+      position:fixed; inset:-40px;
+      background:
+        radial-gradient(1200px 800px at 50% 10%, rgba(255,255,255,.06), transparent 55%),
+        radial-gradient(900px 700px at 10% 90%, rgba(255,209,102,.08), transparent 55%),
+        radial-gradient(900px 700px at 90% 90%, rgba(56,211,159,.06), transparent 55%),
+        radial-gradient(1200px 900px at 50% 60%, transparent 55%, rgba(0,0,0,.55) 100%);
+      z-index:0;
+      pointer-events:none;
+      mix-blend-mode: screen;
+      opacity:.85;
+    }
+
+    /* ===== Christmas lights string (behind boards) ===== */
+    .lights{
+      position:fixed;
+      top:10px;
+      left:0; right:0;
+      height:52px;
+      z-index:1;            /* behind .wrap cards */
+      pointer-events:none;
+      opacity:.95;
+    }
+    .wire{
+      position:absolute; left:-2vw; right:-2vw; top:18px;
+      height:2px;
+      background: linear-gradient(90deg, rgba(255,255,255,.0), rgba(255,255,255,.25), rgba(255,255,255,.0));
+      transform: rotate(-1.3deg);
+      filter: blur(.2px);
+    }
+    .bulbs{
+      position:absolute; left:0; right:0; top:0;
+      display:flex;
+      gap:22px;
+      padding:0 14px;
+      justify-content:space-between;
+      align-items:flex-start;
+    }
+    .bulb{
+      width:14px; height:14px;
+      border-radius:999px;
+      box-shadow:
+        0 0 0 2px rgba(255,255,255,.10) inset,
+        0 0 16px rgba(255,255,255,.18);
+      position:relative;
+      transform: translateY(18px);
+      animation: twinkle 2.2s infinite ease-in-out;
+      filter: saturate(1.1);
+    }
+    .bulb:before{
+      content:"";
+      position:absolute;
+      top:-7px; left:50%;
+      width:8px; height:7px;
+      transform: translateX(-50%);
+      border-radius: 3px 3px 2px 2px;
+      background: rgba(255,255,255,.22);
+      box-shadow: 0 1px 0 rgba(0,0,0,.25);
+    }
+    .bulb.red{background: rgba(255,46,99,.90); box-shadow: 0 0 18px rgba(255,46,99,.40), 0 0 0 2px rgba(255,255,255,.10) inset;}
+    .bulb.gold{background: rgba(255,209,102,.92); box-shadow: 0 0 18px rgba(255,209,102,.35), 0 0 0 2px rgba(255,255,255,.10) inset;}
+    .bulb.green{background: rgba(56,211,159,.92); box-shadow: 0 0 18px rgba(56,211,159,.35), 0 0 0 2px rgba(255,255,255,.10) inset;}
+    .bulb.ice{background: rgba(185,246,255,.92); box-shadow: 0 0 18px rgba(185,246,255,.35), 0 0 0 2px rgba(255,255,255,.10) inset;}
+    .bulb:nth-child(2n){ animation-duration: 2.8s; }
+    .bulb:nth-child(3n){ animation-duration: 3.2s; }
+    .bulb:nth-child(5n){ animation-duration: 2.0s; }
+    @keyframes twinkle{
+      0%,100%{ transform: translateY(18px) scale(1); opacity:.85; }
+      45%{ transform: translateY(18px) scale(1.15); opacity:1; }
+      70%{ transform: translateY(18px) scale(.98); opacity:.75; }
+    }
+
+    /* ===== Snowman mascot (BOTTOM-RIGHT) ===== */
+    .snowman{
+      position:fixed;
+      right:18px;
+      bottom:18px;
+      top:auto;
+      left:auto;
+
+      z-index:6; /* above lights, below confetti */
+      pointer-events:none;
+      user-select:none;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      padding:10px 12px;
+      border-radius:18px;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.14);
+      box-shadow: 0 18px 70px rgba(0,0,0,.45);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .snowIcon{
+      width:52px; height:52px;
+      border-radius:18px;
+      display:grid;
+      place-items:center;
+      font-size:32px;
+      border:1px solid rgba(185,246,255,.22);
+      background: rgba(185,246,255,.06);
+      position:relative;
+      overflow:hidden;
+    }
+    .snowIcon:after{
+      content:"";
+      position:absolute; inset:0;
+      background: radial-gradient(60px 40px at 30% 10%, rgba(255,255,255,.10), transparent 60%);
+      pointer-events:none;
+    }
+    .snowText{
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+      min-width: 170px;
+    }
+    .snowText .t1{
+      font-weight:950;
+      font-size:12.5px;
+      color: rgba(255,255,255,.92);
+    }
+    .snowText .t2{
+      font-weight:900;
+      font-size:12px;
+      color: var(--muted);
+      white-space:nowrap;
+    }
+    .snowman.mode-work .snowIcon span{ animation: snowType .55s infinite ease-in-out; }
+    .snowman.mode-music .snowIcon span{ animation: snowDance .55s infinite ease-in-out; }
+    .snowman.mode-empty{ opacity:.62; }
+    .snowman.mode-empty .snowIcon span{ animation: snowSleep 1.1s infinite ease-in-out; }
+    @keyframes snowType{ 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(2px); } }
+    @keyframes snowDance{ 0%,100%{ transform: rotate(-2deg); } 50%{ transform: rotate(3deg); } }
+    @keyframes snowSleep{ 0%,100%{ transform: translateX(0); opacity:.85; } 50%{ transform: translateX(2px); opacity:.55; } }
+
+    /* ===== Layout ===== */
+    .wrap{
+      width:min(1080px, 100%);
+      display:grid;
+      gap:18px;
+      grid-template-columns: 1.15fr .85fr;
+      z-index:3;
+      position:relative;
+    }
+    @media (max-width: 980px){ .wrap{grid-template-columns:1fr} }
+    @media (max-width: 740px){
+      .snowman{ right:12px; bottom:12px; transform: scale(.98); transform-origin: bottom right; }
+      body{ padding-left:14px; padding-right:14px; }
+    }
+    @media (max-width: 560px){
+      .snowman{ right:10px; bottom:10px; transform: scale(.92); }
+      body{ padding-top: 104px; }
+    }
+
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      border: 1px solid var(--stroke2);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      overflow:hidden;
+      position:relative;
+    }
+    .card:after{
+      content:"";
+      position:absolute; inset:0;
+      pointer-events:none;
+      border-radius: var(--radius);
+      background: linear-gradient(90deg, rgba(255,46,99,.15), rgba(255,209,102,.06), rgba(56,211,159,.08));
+      opacity:.10;
+      mix-blend-mode: screen;
+    }
+
+    .cardHeader{
+      padding:18px 20px;
+      display:flex; align-items:center; justify-content:space-between;
+      border-bottom: 1px solid var(--stroke2);
+      background:
+        radial-gradient(900px 180px at 25% 0%, rgba(255,46,99,.22), transparent 60%),
+        radial-gradient(700px 180px at 80% 0%, rgba(255,209,102,.16), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+    }
+
+    .brand{display:flex; flex-direction:column; gap:4px;}
+    .brandRow{display:flex; align-items:center; gap:10px;}
+    .brand .title{
+      font-weight:900;
+      letter-spacing:.3px;
+      font-size:16px;
+      display:flex; align-items:center; gap:8px;
+    }
+    .brand .sub{color:var(--muted); font-size:12.5px}
+
+    .hat{
+      width:18px; height:18px; display:inline-block;
+      position:relative; transform: rotate(-14deg) translateY(-1px);
+    }
+    .hat:before{
+      content:"";
+      position:absolute; left:3px; top:3px;
+      width:12px; height:9px;
+      background: linear-gradient(180deg, rgba(255,46,99,1), rgba(255,15,61,1));
+      border-radius: 10px 10px 6px 6px;
+      transform: skewX(-10deg);
+      box-shadow: 0 8px 20px rgba(255,46,99,.18);
+    }
+    .hat:after{
+      content:"";
+      position:absolute; left:1px; top:10px;
+      width:15px; height:5px;
+      background: rgba(255,255,255,.92);
+      border-radius: 999px;
+      box-shadow: 0 0 10px rgba(255,255,255,.16);
+    }
+    .pom{
+      width:6px; height:6px; border-radius:999px;
+      background: rgba(255,255,255,.95);
+      position:absolute; right:-1px; top:1px;
+      box-shadow: 0 0 10px rgba(255,255,255,.18);
+    }
+
+    .pill{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:8px 12px; border-radius:999px;
+      border:1px solid rgba(255,255,255,.16);
+      background: rgba(0,0,0,.18);
+      font-size:12.5px; color:var(--muted);
+    }
+    .dot{width:9px; height:9px; border-radius:99px; background:var(--warn); box-shadow:0 0 0 4px rgba(255,46,99,.10)}
+    .dot.ok{background:var(--ok); box-shadow:0 0 0 4px rgba(56,211,159,.10)}
+    .dot.bad{background:var(--bad); box-shadow:0 0 0 4px rgba(255,77,109,.10)}
+
+    .k{color:var(--muted); font-size:12px; margin-bottom:6px; position:relative}
+    .v{font-size:26px; font-weight:900; letter-spacing:.2px; position:relative}
+    .v.small{font-size:18px; font-weight:800; color:var(--muted)}
+
+    .center{
+      display:flex; flex-direction:column; align-items:center;
+      justify-content:flex-start;
+      padding:18px 20px 20px; gap:14px;
+    }
+
+    .clock{
+      font-variant-numeric: tabular-nums;
+      font-size:42px; font-weight:950; letter-spacing:.8px;
+      text-shadow:
+        0 14px 28px rgba(255,46,99,.18),
+        0 10px 22px rgba(0,0,0,.40);
+      background: linear-gradient(90deg, rgba(255,209,102,.92), rgba(255,243,245,.95), rgba(56,211,159,.90));
+      -webkit-background-clip:text;
+      background-clip:text;
+      color:transparent;
+    }
+    .date{color:var(--muted); font-size:13px}
+
+    .bigState{
+      margin-top:4px;
+      font-size:22px; font-weight:900;
+      padding:12px 14px;
+      background:
+        radial-gradient(900px 220px at 20% 0%, rgba(255,46,99,.20), transparent 60%),
+        radial-gradient(700px 220px at 85% 0%, rgba(255,209,102,.12), transparent 60%),
+        rgba(0,0,0,.16);
+      border:1px solid rgba(255,255,255,.14);
+      border-radius: 18px;
+      width:100%;
+      display:flex; align-items:center; justify-content:space-between;
+      transition: opacity .35s ease, filter .35s ease, transform .25s ease;
+    }
+    .bigState:hover{ transform: translateY(-1px); }
+    .fade{opacity:.35; filter:saturate(.6) blur(.2px)}
+    .conf{
+      font-variant-numeric: tabular-nums;
+      font-weight:950;
+      color: rgba(255,243,245,.95);
+      text-shadow: 0 10px 20px rgba(0,0,0,.35);
+    }
+
+    /* ===================== EVOLUTION TREE (synced) ===================== */
+    .treeWrap{
+      width:100%;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.14);
+      border-radius: 18px;
+      padding:12px 12px;
+      overflow:hidden;
+      position:relative;
+    }
+    .treeHeader{
+      display:flex; align-items:center; justify-content:space-between;
+      margin-bottom:8px;
+      gap:10px;
+    }
+    .treeHeader .hint{ color:var(--muted); font-size:12px; white-space:nowrap; }
+    .treeSvg{ width:100%; height:88px; display:block; }
+    .treeGlow{
+      position:absolute; inset:-20px;
+      background: radial-gradient(600px 120px at 50% 20%, rgba(255,209,102,.10), transparent 60%);
+      pointer-events:none;
+      opacity:.75;
+    }
+    .treeLevelTag{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.16);
+      background: rgba(0,0,0,.16);
+      color:var(--muted);
+      font-size:12px;
+      font-weight:900;
+    }
+    .blinkSlow .treeLight{ animation: blink var(--blinkSlow) infinite ease-in-out; }
+    .blinkFast .treeLight{ animation: blink var(--blinkFast) infinite ease-in-out; }
+    @keyframes blink{
+      0%,100%{ opacity:.25; filter:saturate(.9); }
+      45%{ opacity:1; filter:saturate(1.3); }
+      70%{ opacity:.55; }
+    }
+    .treeFrame{ opacity:.40; }
+    .treeFill{ opacity:0; }
+    .lvl1 .treeFrame{ opacity:.45; }
+    .lvl1 .treeFill{ opacity:.25; }
+    .lvl2 .treeFill{ opacity:.55; }
+    .lvl3 .treeFill{ opacity:.85; }
+    .lvl3 .treeBall{ opacity:.90; }
+    .lvl4 .treeBall{ opacity:1; }
+    .lvl5 .treeStar{ opacity:1; filter: drop-shadow(0 0 10px rgba(255,209,102,.35)); }
+    .lvl5 .treeFill{ opacity:1; filter: drop-shadow(0 0 12px rgba(56,211,159,.18)); }
+    .treeBall{ opacity:0; }
+    .treeStar{ opacity:0; }
+
+    /* ===================== SESSION PROGRESS (synced colors) ===================== */
+    .sessionBar{
+      width:100%;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.14);
+      border-radius: 999px;
+      padding:4px;
+      overflow:hidden;
+      position:relative;
+    }
+    .sessionBar:before{
+      content:"";
+      position:absolute; inset:-30px;
+      background: radial-gradient(700px 120px at 20% 0%, rgba(255,209,102,.10), transparent 60%);
+      opacity:.8;
+      pointer-events:none;
+    }
+    .sessionFill{
+      height: 12px;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--p1), var(--p2), var(--p3), var(--p4));
+      transition: width .55s ease;
+      filter: saturate(1.15);
+      position:relative;
+    }
+    .sessionFill:after{
+      content:"";
+      position:absolute; inset:0;
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(255,255,255,.20) 0 8px,
+        rgba(255,255,255,.05) 8px 16px
+      );
+      opacity:.55;
+      mix-blend-mode: screen;
+    }
+    .sessionMeta{
+      width:100%;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      margin-top:6px;
+      font-size:12px;
+      color: var(--muted);
+      font-weight:900;
+    }
+
+    .rowBtns{ display:flex; gap:10px; flex-wrap:wrap; width:100%; }
+    button{
+      cursor:pointer;
+      border:1px solid rgba(255,255,255,.16);
+      background: rgba(0,0,0,.18);
+      color:var(--text);
+      padding:10px 12px;
+      border-radius: 14px;
+      font-weight:900;
+      transition: transform .08s ease, background .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    button:hover{
+      background: rgba(255,46,99,.10);
+      box-shadow: 0 14px 34px rgba(0,0,0,.35);
+      border-color: rgba(255,46,99,.30);
+    }
+    button:active{transform: translateY(1px)}
+    button:disabled{ opacity:.55; cursor:not-allowed; transform:none; box-shadow:none; }
+    .danger{ border-color: rgba(255,77,109,.28); }
+    .okbtn{ border-color: rgba(56,211,159,.26); }
+    .startbtn{
+      border-color: rgba(255,209,102,.30);
+      background: radial-gradient(700px 180px at 20% 0%, rgba(255,209,102,.20), transparent 60%), rgba(0,0,0,.18);
+    }
+
+    .note{color:var(--muted); font-size:12.5px; line-height:1.45}
+    .rightPad{padding:16px 18px 18px}
+    .sectionTitle{font-size:14px; font-weight:950; margin:2px 0 10px}
+    .mini{display:grid; grid-template-columns: 1fr 1fr; gap:10px;}
+    .mini .tile .v{font-size:18px}
+
+    .tile{
+      background: rgba(0,0,0,.16);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius: 18px;
+      padding:14px 14px;
+      position:relative;
+      overflow:hidden;
+    }
+    .tile:before{
+      content:"";
+      position:absolute; inset:-2px;
+      background: radial-gradient(500px 120px at 20% 0%, rgba(255,46,99,.18), transparent 60%);
+      opacity:.6; pointer-events:none;
+    }
+
+    .history{
+      margin-top:12px;
+      border-top:1px solid rgba(255,255,255,.10);
+      padding-top:12px;
+      display:grid; gap:10px;
+    }
+    .historyItem{
+      padding:10px 12px;
+      background: rgba(0,0,0,.16);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius: 14px;
+      display:flex; justify-content:space-between; gap:12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge{
+      padding:4px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      color:var(--muted);
+      font-size:12px;
+      display:inline-flex; align-items:center; gap:8px;
+      background: rgba(255,46,99,.08);
+      white-space:nowrap;
+    }
+
+    canvas{max-width:100%}
+
+    .candy{
+      display:inline-block;
+      width:10px; height:10px;
+      border-radius: 4px;
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(255,255,255,.90) 0 3px,
+        rgba(255,46,99,.95) 3px 6px
+      );
+      margin-right:8px;
+      box-shadow: 0 0 10px rgba(255,46,99,.14);
+    }
+
+    /* ===== History compact controls ===== */
+    .historyControls{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      margin-top:2px;
+    }
+    .historyControls .tinyBtn{
+      cursor:pointer;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.14);
+      color: var(--muted);
+      padding:6px 10px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size:12px;
+    }
+    .historyBox{
+      max-height: 210px;
+      overflow:auto;
+      padding-right: 2px;
+    }
+    .historyBox::-webkit-scrollbar{ width: 8px; }
+    .historyBox::-webkit-scrollbar-thumb{
+      background: rgba(255,255,255,.14);
+      border-radius: 999px;
+    }
+
+    /* ===== Resize clocks: realtime small, session timer big ===== */
+    .clock{
+      font-size: 26px !important;
+      letter-spacing: .4px !important;
+      text-shadow:
+        0 10px 22px rgba(0,0,0,.35),
+        0 10px 22px rgba(255,46,99,.10) !important;
+    }
+    .date{
+      font-size: 12px !important;
+    }
+    #timerText{
+      font-size: 34px !important;
+      font-weight: 950 !important;
+      letter-spacing: .8px !important;
+      line-height: 1.05 !important;
+      text-shadow:
+        0 16px 28px rgba(0,0,0,.40),
+        0 10px 26px rgba(255,209,102,.14);
+      color: rgba(255,243,245,.95) !important;
+    }
+    #phaseText{
+      font-size: 22px !important;
+      font-weight: 950 !important;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="snow"></canvas>
+  <canvas id="confetti"></canvas>
+  <div class="vignette"></div>
+
+  <!-- Lights behind board -->
+  <div class="lights" aria-hidden="true">
+    <div class="wire"></div>
+    <div class="bulbs">
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb ice"></span>
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb ice"></span>
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb ice"></span>
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+      <span class="bulb ice"></span>
+      <span class="bulb red"></span>
+      <span class="bulb gold"></span>
+      <span class="bulb green"></span>
+    </div>
+  </div>
+
+  <!-- Snowman mascot (bottom-right) -->
+  <div id="snowman" class="snowman mode-empty" aria-hidden="true">
+    <div class="snowIcon"><span id="snowEmoji">⛄</span></div>
+    <div class="snowText">
+      <div class="t1" id="snowTitle">Snowman Focus</div>
+      <div class="t2" id="snowStatus">…</div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- LEFT -->
+    <div class="card">
+      <div class="cardHeader">
+        <div class="brand">
+          <div class="brandRow">
+            <div class="title">
+              <span class="hat"><span class="pom"></span></span>
+              Study Monitor
+            </div>
+          </div>
+          <div class="sub">MQTT → Browser Dashboard · Pomodoro · Stable label filter · Xmas UI</div>
+        </div>
+        <div class="pill"><span id="connDot" class="dot"></span><span id="connText">Connecting…</span></div>
+      </div>
+
+      <div class="center">
+        <div class="bigState" id="stateCard">
+          <div>
+            <div class="k">State</div>
+            <div class="v" id="stateText">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="k">Conf</div>
+            <div class="v conf" id="confText">—%</div>
+          </div>
+        </div>
+        <div class="note" id="healthText">Sensors: waiting for data</div>
+
+        <div class="bigState" style="gap:12px">
+          <div style="flex:1">
+            <div class="k">Pomodoro</div>
+            <div class="v" id="phaseText">Study</div>
+            <div class="v small" id="timerText">00:00</div>
+          </div>
+          <div style="min-width:130px; text-align:right">
+            <div class="k">Stable Label</div>
+            <div class="v" id="stableLabel">—</div>
+          </div>
+        </div>
+
+        <!-- Session progress (synced colors with tree) -->
+        <div class="sessionBar" aria-label="Session progress">
+          <div class="sessionFill" id="sessionFill"></div>
+        </div>
+        <div class="sessionMeta">
+          <div id="sessionMetaLeft">Session: 0%</div>
+          <div id="sessionMetaRight">Left: 00:00</div>
+        </div>
+
+        <div class="clock" id="clock">--:--:--</div>
+        <div class="date" id="dateLine">—</div>
+
+        <!-- Evolution Tree -->
+        <div class="treeWrap blinkSlow lvl0" id="treeWrap" aria-label="Evolution Tree">
+          <div class="treeGlow"></div>
+          <div class="treeHeader">
+            <div class="treeLevelTag" id="treeTag">🎄 Level 0 · 0/5 sessions</div>
+            <div class="hint" id="treeHint">Lights: slow</div>
+          </div>
+
+          <svg class="treeSvg" viewBox="0 0 720 120" role="img" aria-label="Christmas Tree Progress">
+            <path d="M20 104 C 120 88, 220 112, 320 100 C 420 88, 520 112, 700 98"
+                  fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3" stroke-linecap="round"/>
+
+            <g class="treeFrame">
+              <path d="M360 18 L310 52 L334 52 L292 80 L322 80 L278 104 L442 104 L398 80 L428 80 L386 52 L410 52 Z"
+                    fill="none" stroke="rgba(255,255,255,.20)" stroke-width="4" stroke-linejoin="round"/>
+              <rect x="344" y="104" width="32" height="12" rx="4" fill="rgba(255,255,255,.18)"/>
+            </g>
+
+            <g class="treeFill">
+              <path d="M360 18 L310 52 L334 52 L292 80 L322 80 L278 104 L442 104 L398 80 L428 80 L386 52 L410 52 Z"
+                    fill="url(#gTree)"/>
+              <rect x="344" y="104" width="32" height="12" rx="4" fill="rgba(255,209,102,.25)"/>
+            </g>
+
+            <g class="treeBall">
+              <circle cx="340" cy="56" r="6" fill="rgba(255,46,99,.95)"/>
+              <circle cx="378" cy="58" r="6" fill="rgba(255,209,102,.95)"/>
+              <circle cx="322" cy="84" r="7" fill="rgba(255,209,102,.95)"/>
+              <circle cx="398" cy="84" r="7" fill="rgba(255,46,99,.95)"/>
+              <circle cx="356" cy="94" r="7" fill="rgba(255,46,99,.95)"/>
+              <circle cx="376" cy="98" r="6" fill="rgba(255,209,102,.95)"/>
+            </g>
+
+            <g id="treeLights">
+              <circle class="treeLight" cx="332" cy="66" r="4" />
+              <circle class="treeLight" cx="388" cy="70" r="4" />
+              <circle class="treeLight" cx="314" cy="92" r="4" />
+              <circle class="treeLight" cx="410" cy="92" r="4" />
+              <circle class="treeLight" cx="362" cy="86" r="4" />
+              <circle class="treeLight" cx="350" cy="76" r="4" />
+              <circle class="treeLight" cx="374" cy="96" r="4" />
+            </g>
+
+            <g class="treeStar">
+              <path d="M360 10 L366 22 L380 22 L369 30 L374 44 L360 35 L346 44 L351 30 L340 22 L354 22 Z"
+                    fill="rgba(255,209,102,.98)"/>
+            </g>
+
+            <defs>
+              <linearGradient id="gTree" x1="0" y1="0" x2="0" y2="1">
+                <stop id="g1" offset="0" stop-color="rgba(56,211,159,.35)"/>
+                <stop id="g2" offset="1" stop-color="rgba(56,211,159,.85)"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <div class="rowBtns">
+          <button class="startbtn okbtn" id="btnStart">Start</button>
+          <button class="okbtn" id="btnNotify">Enable notifications</button>
+          <button id="btnReset">Reset today</button>
+          <button class="danger" id="btnEndEarly">End early</button>
+        </div>
+
+        <div class="note">
+          - The page shows the fused <b>State</b> and the model <b>Conf</b>.<br/>
+          - A state is counted only after it has been stable for <b>STABLE_SEC</b> seconds.<br/>
+          - Without data for a while the UI fades and the link is shown as offline.<br/>
+          - Session data and the remaining time are kept in <b>localStorage</b>.<br/>
+          - Pomodoro events are sent to the ESP32 over HTTP: <b>/cmd?c=...</b>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="card">
+      <div class="rightPad">
+        <div class="sectionTitle"><span class="candy"></span>Session / daily summary</div>
+
+        <div class="mini">
+          <div class="tile">
+            <div class="k">Study (s)</div>
+            <div class="v" id="studySec">0</div>
+          </div>
+          <div class="tile">
+            <div class="k">Break (s)</div>
+            <div class="v" id="breakSec">0</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px" class="tile">
+          <div class="k">State distribution (current session)</div>
+          <canvas id="pie" height="220"></canvas>
+        </div>
+
+        <!-- NEW: Weekly chart -->
+        <div style="margin-top:12px" class="tile">
+          <div class="k">Last 7 days (study / break)</div>
+          <canvas id="weekChart" height="220"></canvas>
+        </div>
+
+        <div class="history">
+          <div class="historyControls">
+            <div class="sectionTitle" style="margin:0"><span class="candy"></span>History (today)</div>
+            <button class="tinyBtn" id="btnToggleHistory">Show all</button>
+          </div>
+
+          <div class="historyBox" id="historyBox">
+            <div id="historyList"></div>
+          </div>
+
+          <div class="tile">
+            <div class="k">Today</div>
+            <div class="v" id="dailySummary" style="font-size:16px; font-weight:900; color:var(--muted)">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===================== USER CONFIG ===================== */
+const QS = new URLSearchParams(location.search);
+const WS_URL = QS.get("broker") || "ws://192.168.137.1:9001";
+const TOPIC_SUB = QS.get("topic") || "study/behavior";
+const CMD_ENDPOINT = "/cmd?c=";
+
+const CH_START_STUDY = "S";
+const CH_START_BREAK = "B";
+const CH_FINISH_PHASE = "F";
+const CH_WARNING = "W";
+
+const STABLE_SEC = 2;
+const WARN_NO_DATA_SEC = 30;
+const OFFLINE_SEC = 12;
+
+const STUDY_LEN_SEC = Number(QS.get("study")) || 25 * 60;
+const BREAK_LEN_SEC = Number(QS.get("break")) || 5 * 60;
+
+const DISTRACT_SEC = 2;
+
+const LABELS_ALL = ["Typing","Writing","Thinking","PassiveLearning","Empty","Music"];
+
+function isStudyLabel(lbl){ return ["Typing","Writing","Thinking","PassiveLearning"].includes(lbl); }
+function isBreakLabel(lbl){ return ["Empty","Music"].includes(lbl); }
+
+/* ===================== STATE + STORAGE ===================== */
+const LS_KEY = "study_monitor_v2_http_cmd";
+
+/* NEW: week store */
+const LS_WEEK_KEY = "study_monitor_week_v1";
+let HISTORY_SHOW_ALL = false;
+
+function dayKey(d){
+  const y=d.getFullYear();
+  const m=String(d.getMonth()+1).padStart(2,"0");
+  const dd=String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${dd}`;
+}
+function defaultState(){
+  return {
+    lastState: "—",
+    lastConf: null,
+    lastAi: null,
+    lastMsgTs: 0,
+
+    candidate: null,
+    candidateSince: 0,
+    stable: null,
+
+    phase: "study",
+    remaining: STUDY_LEN_SEC,
+    running: false,
+
+    sessionSecByLabel: Object.fromEntries(LABELS_ALL.map(l=>[l,0])),
+    sessionStudySec: 0,
+    sessionBreakSec: 0,
+
+    distractRunSec: 0,
+    warned: false,
+
+    history: [],
+    dayKey: dayKey(new Date()),
+
+    partyShown: false
+  };
+}
+
+let S = loadState();
+function loadState(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(!raw) return defaultState();
+    const obj = JSON.parse(raw);
+    const today = dayKey(new Date());
+    if(obj.dayKey !== today) return defaultState();
+    return {...defaultState(), ...obj};
+  }catch(e){
+    return defaultState();
+  }
+}
+function saveState(){ localStorage.setItem(LS_KEY, JSON.stringify(S)); }
+
+/* ===================== UI ===================== */
+const el = (id)=>document.getElementById(id);
+
+const connDot = el("connDot");
+const connText = el("connText");
+const clockEl = el("clock");
+const dateLine = el("dateLine");
+
+const stateCard = el("stateCard");
+const stateText = el("stateText");
+const confText = el("confText");
+const stableLabelEl = el("stableLabel");
+
+const phaseText = el("phaseText");
+const timerText = el("timerText");
+
+const studySecEl = el("studySec");
+const breakSecEl = el("breakSec");
+const historyList = el("historyList");
+const dailySummary = el("dailySummary");
+
+const btnStart = el("btnStart");
+const btnEndEarly = el("btnEndEarly");
+
+/* NEW: history toggle */
+const btnToggleHistory = el("btnToggleHistory");
+const historyBox = el("historyBox");
+
+/* Session progress */
+const sessionFill = el("sessionFill");
+const sessionMetaLeft = el("sessionMetaLeft");
+const sessionMetaRight = el("sessionMetaRight");
+
+/* Tree */
+const treeWrap = el("treeWrap");
+const treeTag  = el("treeTag");
+const treeHint = el("treeHint");
+const treeLights = el("treeLights");
+const g1 = el("g1");
+const g2 = el("g2");
+
+/* Snowman */
+const snowman = el("snowman");
+const snowEmoji = el("snowEmoji");
+const snowStatus = el("snowStatus");
+
+function fmtTime(sec){
+  sec = Math.max(0, Math.floor(sec));
+  const mm = String(Math.floor(sec/60)).padStart(2,"0");
+  const ss = String(sec%60).padStart(2,"0");
+  return `${mm}:${ss}`;
+}
+function fmtHMS(sec){
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec/3600);
+  const m = Math.floor((sec%3600)/60);
+  return h>0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function updateClock(){
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2,"0");
+  const mm = String(d.getMinutes()).padStart(2,"0");
+  const ss = String(d.getSeconds()).padStart(2,"0");
+  clockEl.textContent = `${hh}:${mm}:${ss}`;
+  dateLine.textContent = d.toLocaleDateString("vi-VN", {weekday:"long", year:"numeric", month:"long", day:"numeric"});
+}
+
+function setConn(status){
+  connDot.classList.remove("ok","bad");
+  if(status==="connected"){ connDot.classList.add("ok"); connText.textContent="Connected"; }
+  else if(status==="disconnected"){ connDot.classList.add("bad"); connText.textContent="Disconnected"; }
+  else { connText.textContent="Connecting…"; }
+}
+function setFade(isFade){ stateCard.classList.toggle("fade", !!isFade); }
+function updateButtons(){
+  btnStart.textContent = S.running ? "Running" : "Start";
+  btnStart.disabled = S.running;
+  btnEndEarly.disabled = !S.running;
+}
+
+function sumObj(o){ if(!o) return 0; let s=0; for(const k in o) s += (o[k]||0); return s; }
+function pctOf(x, total){ total = total || 1; return (100*x/total).toFixed(1); }
+function clamp(n,a,b){ return Math.max(a, Math.min(b, n)); }
+
+function getDailyTotals(){
+  let study=0, br=0;
+  const byLabel = Object.fromEntries(LABELS_ALL.map(l=>[l,0]));
+  for(const it of S.history){
+    study += it.studySec||0;
+    br += it.breakSec||0;
+    for(const l of LABELS_ALL) byLabel[l] += (it.byLabel?.[l]||0);
+  }
+  study += (S.sessionStudySec||0);
+  br += (S.sessionBreakSec||0);
+  for(const l of LABELS_ALL) byLabel[l] += (S.sessionSecByLabel?.[l]||0);
+  return { study, br, byLabel };
+}
+
+/* ===================== WEEK STORE (NEW) ===================== */
+function loadWeekStore(){
+  try{
+    const raw = localStorage.getItem(LS_WEEK_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }catch(e){
+    return {};
+  }
+}
+function saveWeekStore(store){
+  localStorage.setItem(LS_WEEK_KEY, JSON.stringify(store));
+}
+function lastNDaysKeys(n=7){
+  const out = [];
+  const d = new Date();
+  d.setHours(12,0,0,0);
+  for(let i=n-1;i>=0;i--){
+    const x = new Date(d);
+    x.setDate(d.getDate() - i);
+    out.push(dayKey(x));
+  }
+  return out;
+}
+function updateWeekStoreToday(){
+  const store = loadWeekStore();
+  const k = dayKey(new Date());
+  const { study, br } = getDailyTotals();
+  store[k] = { studySec: study||0, breakSec: br||0, ts: Date.now() };
+  saveWeekStore(store);
+}
+
+/* ===================== PIE CHART ===================== */
+let pieChart = null;
+
+function updatePieCommon(data){
+  const ctx = document.getElementById("pie");
+  const ds = { labels: LABELS_ALL, datasets: [{ data }] };
+
+  if(!pieChart){
+    pieChart = new Chart(ctx, {
+      type: "pie",
+      data: ds,
+      options: {
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels:{
+              color: getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || "#FFF3F5",
+              boxWidth:12
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: (c)=>{
+                const v = c.raw || 0;
+                const sum = data.reduce((a,b)=>a+b,0) || 1;
+                const p = (100*v/sum).toFixed(1);
+                return ` ${c.label}: ${v}s (${p}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }else{
+    pieChart.data.labels = LABELS_ALL;
+    pieChart.data.datasets[0].data = data;
+    pieChart.update();
+  }
+}
+function updatePie(){ updatePieCommon(LABELS_ALL.map(l=>S.sessionSecByLabel[l] || 0)); }
+function updatePieFrozen(){ updatePieCommon(LABELS_ALL.map(()=>0)); }
+
+/* ===================== WEEK CHART (NEW) ===================== */
+let weekChart = null;
+
+function updateWeekChart(){
+  const ctxEl = document.getElementById("weekChart");
+  if(!ctxEl) return;
+
+  const store = loadWeekStore();
+  const keys = lastNDaysKeys(7);
+
+  const labels = keys.map(k=>{
+    const [y,m,d] = k.split("-").map(Number);
+    const dt = new Date(y, m-1, d);
+    return dt.toLocaleDateString("vi-VN", { weekday:"short" }); // T2..CN
+  });
+
+  const studyData = keys.map(k => Math.round((store[k]?.studySec || 0)/60));  // minutes
+  const breakData = keys.map(k => Math.round((store[k]?.breakSec || 0)/60));  // minutes
+
+  const data = {
+    labels,
+    datasets: [
+      { label:"Study (min)", data: studyData },
+      { label:"Break (min)", data: breakData }
+    ]
+  };
+
+  if(!weekChart){
+    weekChart = new Chart(ctxEl, {
+      type: "bar",
+      data,
+      options: {
+        responsive: true,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels:{
+              color: getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || "#FFF3F5",
+              boxWidth:12
+            }
+          },
+          tooltip: { mode:"index", intersect:false }
+        },
+        scales: {
+          x: { ticks: { color: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || "#ddd" } },
+          y: { beginAtZero:true, ticks: { color: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || "#ddd" } }
+        }
+      }
+    });
+  }else{
+    weekChart.data.labels = labels;
+    weekChart.data.datasets[0].data = studyData;
+    weekChart.data.datasets[1].data = breakData;
+    weekChart.update();
+  }
+}
+
+/* ===================== HISTORY + DAILY ===================== */
+function renderHistory(){
+  historyList.innerHTML = "";
+  if(!S.history.length){
+    historyList.innerHTML = `<div class="note">No sessions yet.</div>`;
+    if(btnToggleHistory) btnToggleHistory.style.display = "none";
+    return;
+  }
+
+  if(btnToggleHistory) btnToggleHistory.style.display = "inline-flex";
+
+  const itemsRev = [...S.history].slice().reverse();
+  const MAX_SHOW = 4;
+  const view = HISTORY_SHOW_ALL ? itemsRev : itemsRev.slice(0, MAX_SHOW);
+
+  for(const it of view){
+    const d = new Date(it.ts);
+    const time = d.toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"});
+    const thinkPct = pctOf(it.byLabel?.Thinking ?? 0, sumObj(it.byLabel));
+    const div = document.createElement("div");
+    div.className = "historyItem";
+    div.innerHTML = `
+      <div>
+        <div style="font-weight:950">${time} · Study ${fmtHMS(it.studySec)} · Break ${fmtHMS(it.breakSec)}</div>
+        <div class="note">Thinking: ${thinkPct}%</div>
+      </div>
+      <div class="badge">Session</div>
+    `;
+    historyList.appendChild(div);
+  }
+
+  if(btnToggleHistory){
+    btnToggleHistory.textContent = HISTORY_SHOW_ALL ? "Collapse" : "Show all";
+  }
+}
+
+function updateDailySummary(){
+  let study=0, br=0;
+  const byLabel = Object.fromEntries(LABELS_ALL.map(l=>[l,0]));
+  for(const it of S.history){
+    study += it.studySec||0;
+    br += it.breakSec||0;
+    for(const l of LABELS_ALL) byLabel[l] += (it.byLabel?.[l]||0);
+  }
+  const totalStudyMin = Math.round(study/60);
+  const sessions = S.history.length;
+  const think = pctOf(byLabel.Thinking, sumObj(byLabel));
+  dailySummary.textContent = `Today: ${sessions} sessions · ${totalStudyMin} min study · Thinking ${think}%`;
+}
+
+/* ===================== SYNC COLORS (Tree + Session Bar) ===================== */
+function setPaletteForPhase(phase){
+  if(phase === "study"){
+    document.documentElement.style.setProperty("--p1","rgba(255,46,99,.98)");
+    document.documentElement.style.setProperty("--p2","rgba(255,209,102,.98)");
+    document.documentElement.style.setProperty("--p3","rgba(56,211,159,.98)");
+    document.documentElement.style.setProperty("--p4","rgba(185,246,255,.98)");
+
+    if(g1) g1.setAttribute("stop-color","rgba(56,211,159,.35)");
+    if(g2) g2.setAttribute("stop-color","rgba(56,211,159,.88)");
+  }else{
+    document.documentElement.style.setProperty("--p1","rgba(185,246,255,.98)");
+    document.documentElement.style.setProperty("--p2","rgba(56,211,159,.95)");
+    document.documentElement.style.setProperty("--p3","rgba(255,209,102,.92)");
+    document.documentElement.style.setProperty("--p4","rgba(255,46,99,.90)");
+
+    if(g1) g1.setAttribute("stop-color","rgba(185,246,255,.24)");
+    if(g2) g2.setAttribute("stop-color","rgba(56,211,159,.78)");
+  }
+
+  const cols = [
+    getComputedStyle(document.documentElement).getPropertyValue("--p1").trim(),
+    getComputedStyle(document.documentElement).getPropertyValue("--p2").trim(),
+    getComputedStyle(document.documentElement).getPropertyValue("--p3").trim(),
+    getComputedStyle(document.documentElement).getPropertyValue("--p4").trim()
+  ];
+  if(treeLights){
+    const nodes = treeLights.querySelectorAll(".treeLight");
+    nodes.forEach((n,i)=> n.setAttribute("fill", cols[i % cols.length] || "rgba(255,255,255,.9)"));
+  }
+}
+
+/* ===================== SNOWMAN STATE ===================== */
+function updateSnowman(){
+  const lbl = (S.stable || "").trim();
+  snowman.classList.remove("mode-work","mode-music","mode-empty");
+
+  let mode = "empty";
+  if(["Typing","Writing","Thinking","PassiveLearning"].includes(lbl)) mode = "work";
+  else if(lbl === "Music") mode = "music";
+  else mode = "empty";
+
+  snowman.classList.add("mode-" + mode);
+
+  if(mode==="work"){
+    snowEmoji.textContent = "⛄⌨️";
+    snowStatus.textContent = `Focused: ${lbl}`;
+  }else if(mode==="music"){
+    snowEmoji.textContent = "⛄🎧";
+    snowStatus.textContent = `Music: dancing`;
+  }else{
+    snowEmoji.textContent = "⛄💤";
+    snowStatus.textContent = `Empty: looking for you`;
+  }
+}
+
+/* ===================== EVOLUTION TREE + PARTY ===================== */
+function updateTreeAndParty(){
+  const sessions = S.history.length;
+  const { study } = getDailyTotals();
+  const level = clamp(sessions, 0, 5);
+
+  treeWrap.classList.remove("lvl0","lvl1","lvl2","lvl3","lvl4","lvl5","blinkSlow","blinkFast");
+
+  let lvlClass = "lvl0";
+  if(level===0) lvlClass="lvl0";
+  else if(level===1) lvlClass="lvl1";
+  else if(level===2) lvlClass="lvl2";
+  else if(level===3) lvlClass="lvl3";
+  else if(level===4) lvlClass="lvl4";
+  else lvlClass="lvl5";
+
+  const blinkFast = (sessions >= 3);
+  treeWrap.classList.add(lvlClass, blinkFast ? "blinkFast" : "blinkSlow");
+
+  treeTag.textContent = `🎄 Level ${level} · ${sessions}/5 sessions`;
+  treeHint.textContent = (blinkFast ? `Lights: fast` : `Lights: slow`) + ` · Study today ${fmtHMS(study)}`;
+
+  if(sessions >= 5){
+    document.body.classList.add("party");
+    if(!S.partyShown){
+      S.partyShown = true;
+      burstConfetti();
+    }
+  }else{
+    document.body.classList.remove("party");
+  }
+}
+
+/* ===================== MAIN UI UPDATE ===================== */
+function updateMainUI(){
+  stateText.textContent = S.lastState ?? "—";
+  confText.textContent = (S.lastConf==null) ? "—%" : `${S.lastConf.toFixed(1)}%`;
+  stableLabelEl.textContent = S.stable ?? "—";
+
+  const isStudy = S.phase==="study";
+  phaseText.textContent = isStudy ? "Study" : "Break";
+  timerText.textContent = fmtTime(S.remaining);
+
+  studySecEl.textContent = S.sessionStudySec;
+  breakSecEl.textContent = S.sessionBreakSec;
+
+  renderHistory();
+  updateDailySummary();
+
+  if(S.running) updatePie();
+  else updatePieFrozen();
+
+  setPaletteForPhase(S.phase);
+
+  const total = (S.phase === "study") ? STUDY_LEN_SEC : BREAK_LEN_SEC;
+  const pct = 100 * (1 - ((S.remaining || 0) / (total || 1)));
+  if(sessionFill) sessionFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  if(sessionMetaLeft) sessionMetaLeft.textContent = `Session: ${pct.toFixed(0)}% · ${isStudy ? "Study" : "Break"}`;
+  if(sessionMetaRight) sessionMetaRight.textContent = `Left: ${fmtTime(S.remaining || 0)}`;
+
+  updateButtons();
+  updateSnowman();
+  updateTreeAndParty();
+}
+
+/* ===================== SOUND + NOTIFICATION ===================== */
+function beep(freq=880, ms=160, gain=0.04){
+  try{
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type="sine";
+    o.frequency.value=freq;
+    g.gain.value=gain;
+    o.connect(g); g.connect(ctx.destination);
+    o.start();
+    setTimeout(()=>{ o.stop(); ctx.close(); }, ms);
+  }catch(e){}
+}
+async function ensureNotifyPermission(){
+  if(!("Notification" in window)) return false;
+  if(Notification.permission==="granted") return true;
+  if(Notification.permission==="denied") return false;
+  const p = await Notification.requestPermission();
+  return p==="granted";
+}
+function notify(title, body){
+  if(!("Notification" in window)) return;
+  if(Notification.permission!=="granted") return;
+  new Notification(title, { body });
+}
+
+/* ===================== HTTP CMD (ESP32) ===================== */
+async function sendHttpCmd(ch){
+  try{
+    const r = await fetch(CMD_ENDPOINT + encodeURIComponent(ch), { cache:"no-store" });
+    const t = await r.text();
+    console.log("HTTP CMD:", ch, "=>", r.status, t.trim());
+  }catch(e){
+    console.error("HTTP CMD failed:", e);
+  }
+}
+
+/* ===================== MQTT CONNECT ===================== */
+setConn("connecting");
+
+const mqttOpts = {
+  connectTimeout: 5000,
+  keepalive: 30,
+  clean: true,
+  clientId: "WEB_" + Math.random().toString(16).slice(2,10)
+};
+
+let client = null;
+try{ client = mqtt.connect(WS_URL, mqttOpts); }
+catch(e){ setConn("disconnected"); console.error(e); }
+
+if(client){
+  client.on("connect", ()=>{
+    setConn("connected");
+    client.subscribe(TOPIC_SUB, {qos:0}, (err)=>{ if(err) console.error(err); });
+  });
+  client.on("reconnect", ()=> setConn("connecting"));
+  client.on("close", ()=> setConn("disconnected"));
+  client.on("offline", ()=> setConn("disconnected"));
+  client.on("error", (e)=>{ console.error(e); });
+
+  client.on("message", (topic, payload)=>{
+    if(topic !== TOPIC_SUB) return;
+    const now = Date.now();
+    S.lastMsgTs = now;
+
+    let obj=null;
+    try{ obj = JSON.parse(payload.toString()); }catch(e){ return; }
+
+    if(typeof obj.state === "string") S.lastState = obj.state;
+    if(typeof obj.conf === "number") S.lastConf = obj.conf;
+
+    if(typeof obj.ai === "string") S.lastAi = obj.ai;
+    if(typeof obj.state === "string") stableFilterTick(normalizeLabel(obj.state), now);
+    updateHealth(obj);
+
+    saveState();
+    updateMainUI();
+
+    updateWeekStoreToday();
+    updateWeekChart();
+  });
+}
+
+function normalizeLabel(s){
+  const t = String(s).trim().toLowerCase();
+  const map = {
+    "typing":"Typing","type":"Typing",
+    "wrting":"Writing","writing":"Writing",
+    "thinking":"Thinking",
+    "passivelearning":"PassiveLearning","passive_learning":"PassiveLearning",
+    "empty":"Empty","emty":"Empty",
+    "music":"Music"
+  };
+  return map[t] || titleCase(t);
+}
+function titleCase(t){
+  return t.replace(/[_\s]+/g," ").replace(/\b\w/g, c=>c.toUpperCase());
+}
+
+/* ===================== SENSOR HEALTH ===================== */
+function updateHealth(obj){
+  const box = el("healthText");
+  if(!box) return;
+  const h = obj.health || {};
+  const bad = Object.keys(h).filter(k => h[k] === false);
+  let txt = bad.length ? `Sensor fault: ${bad.join(", ")}` : "Sensors: OK";
+  if(obj.env) txt += ` · ${obj.env.t.toFixed(1)} °C · ${obj.env.h.toFixed(0)} %RH · ${obj.env.lux.toFixed(0)} lx`;
+  if(typeof obj.focus_s === "number" && obj.focus_s > 0) txt += ` · focus ${fmtTime(obj.focus_s)}`;
+  if(obj.deep_work) txt += " · deep work";
+  box.textContent = txt;
+  box.style.color = bad.length ? "#ff8a8a" : "";
+}
+
+/* ===================== STABLE FILTER ===================== */
+function stableFilterTick(aiLabel, nowMs){
+  if(S.candidate !== aiLabel){
+    S.candidate = aiLabel;
+    S.candidateSince = nowMs;
+    return;
+  }
+  const runSec = (nowMs - (S.candidateSince||nowMs))/1000;
+  if(runSec >= STABLE_SEC && S.stable !== aiLabel){
+    S.stable = aiLabel;
+  }
+}
+
+/* ===================== POMODORO ENGINE ===================== */
+function snapshotAndReset(reason){
+  const snapshot = {
+    ts: Date.now(),
+    studySec: S.sessionStudySec,
+    breakSec: S.sessionBreakSec,
+    byLabel: {...S.sessionSecByLabel},
+    reason
+  };
+  S.history.push(snapshot);
+
+  S.sessionSecByLabel = Object.fromEntries(LABELS_ALL.map(l=>[l,0]));
+  S.sessionStudySec = 0;
+  S.sessionBreakSec = 0;
+  S.distractRunSec = 0;
+  S.warned = false;
+}
+
+async function finishStudyAndStartBreak(){
+  await sendHttpCmd(CH_FINISH_PHASE);
+  beep(880,220,0.05); beep(660,220,0.05);
+  notify("Study finished", "Study phase finished. Break started.");
+
+  S.phase = "break";
+  S.remaining = BREAK_LEN_SEC;
+  await sendHttpCmd(CH_START_BREAK);
+}
+
+async function finishBreakAndStartStudy(){
+  await sendHttpCmd(CH_FINISH_PHASE);
+  beep(740,160,0.04);
+  notify("Study started", "A new study phase has started.");
+
+  S.phase = "study";
+  S.remaining = STUDY_LEN_SEC;
+  await sendHttpCmd(CH_START_STUDY);
+}
+
+async function endEarly(){
+  await sendHttpCmd(CH_FINISH_PHASE);
+  beep(880,180,0.05);
+  notify("Ended early", "The current session has been summarised.");
+
+  snapshotAndReset("end_early");
+
+  S.phase = "break";
+  S.remaining = BREAK_LEN_SEC;
+  await sendHttpCmd(CH_START_BREAK);
+}
+
+/* ===================== 1s tick ===================== */
+function tick1s(){
+  updateClock();
+
+  const now = Date.now();
+  const last = S.lastMsgTs || 0;
+  const delta = (now - last)/1000;
+
+  if(last===0) setFade(true);
+  else if(delta >= WARN_NO_DATA_SEC) setFade(true);
+  else setFade(false);
+
+  if(delta >= OFFLINE_SEC) setConn("disconnected");
+
+  if(!S.running){
+    saveState();
+    updateMainUI();
+    updateWeekStoreToday();
+    updateWeekChart();
+    return;
+  }
+
+  S.remaining = Math.max(0, (S.remaining||0) - 1);
+
+  if(S.stable && LABELS_ALL.includes(S.stable)){
+    S.sessionSecByLabel[S.stable] = (S.sessionSecByLabel[S.stable]||0) + 1;
+
+    if(isStudyLabel(S.stable)){
+      S.sessionStudySec += 1;
+      S.distractRunSec = 0;
+      S.warned = false;
+    }else if(isBreakLabel(S.stable)){
+      S.sessionBreakSec += 1;
+
+      if(S.phase==="study"){
+        S.distractRunSec += 1;
+        if(S.distractRunSec >= DISTRACT_SEC && !S.warned){
+          S.warned = true;
+          beep(520,140,0.03);
+          notify("Warning", "Music or empty seat for too long during study.");
+          sendHttpCmd(CH_WARNING);
+        }
+      }
+    }
+  }
+
+  if(S.remaining <= 0){
+    if(S.phase === "study"){
+      snapshotAndReset("study_complete");
+      finishStudyAndStartBreak();
+    }else{
+      finishBreakAndStartStudy();
+    }
+  }
+
+  saveState();
+  updateMainUI();
+  updateWeekStoreToday();
+  updateWeekChart();
+}
+
+setInterval(tick1s, 1000);
+updateClock();
+updateMainUI();
+updateWeekStoreToday();
+updateWeekChart();
+
+/* ===================== BUTTONS ===================== */
+el("btnNotify").addEventListener("click", async ()=>{
+  const ok = await ensureNotifyPermission();
+  if(ok) notify("Notifications enabled", "You will be notified when a phase ends.");
+  else alert("The browser blocked notifications (permission denied).");
+});
+
+el("btnReset").addEventListener("click", ()=>{
+  if(!confirm("Reset all data for today and the current session?")) return;
+  localStorage.removeItem(LS_KEY);
+  S = defaultState();
+  saveState();
+  updateMainUI();
+  updateWeekStoreToday();
+  updateWeekChart();
+});
+
+el("btnStart").addEventListener("click", async ()=>{
+  if(S.running) return;
+
+  S.running = true;
+  S.phase = "study";
+  S.remaining = STUDY_LEN_SEC;
+
+  S.sessionSecByLabel = Object.fromEntries(LABELS_ALL.map(l=>[l,0]));
+  S.sessionStudySec = 0;
+  S.sessionBreakSec = 0;
+  S.distractRunSec = 0;
+  S.warned = false;
+
+  S.candidate = null;
+  S.candidateSince = 0;
+  S.stable = null;
+
+  saveState();
+  updateMainUI();
+  updateWeekStoreToday();
+  updateWeekChart();
+
+  await sendHttpCmd(CH_START_STUDY);
+});
+
+el("btnEndEarly").addEventListener("click", async ()=>{
+  if(!S.running) return;
+  if(!confirm("End the session now and show the summary?")) return;
+  await endEarly();
+  saveState();
+  updateMainUI();
+  updateWeekStoreToday();
+  updateWeekChart();
+});
+
+/* NEW: toggle history */
+if(btnToggleHistory){
+  btnToggleHistory.addEventListener("click", ()=>{
+    HISTORY_SHOW_ALL = !HISTORY_SHOW_ALL;
+    renderHistory();
+  });
+}
+
+/* ===================== CHRISTMAS SNOW EFFECT ===================== */
+(function initSnow(){
+  const c = document.getElementById("snow");
+  const ctx = c.getContext("2d");
+
+  function resize(){
+    c.width = window.innerWidth * devicePixelRatio;
+    c.height = window.innerHeight * devicePixelRatio;
+    c.style.width = window.innerWidth + "px";
+    c.style.height = window.innerHeight + "px";
+    ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  }
+  window.addEventListener("resize", resize, {passive:true});
+  resize();
+
+  const W = ()=>window.innerWidth;
+  const H = ()=>window.innerHeight;
+
+  const flakes = [];
+  const N = Math.min(170, Math.max(90, Math.floor(W()/8)));
+
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+
+  for(let i=0;i<N;i++){
+    flakes.push({
+      x: rnd(0, W()),
+      y: rnd(0, H()),
+      r: rnd(1.0, 2.8),
+      vx: rnd(-0.35, 0.35),
+      vy: rnd(0.6, 1.65),
+      a: rnd(0.25, 0.85),
+      wob: rnd(0, Math.PI*2),
+      wobSp: rnd(0.006, 0.02)
+    });
+  }
+
+  function step(){
+    ctx.clearRect(0,0,W(),H());
+
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0,0,W(),H());
+    ctx.globalAlpha = 1;
+
+    for(const f of flakes){
+      f.wob += f.wobSp;
+      f.x += f.vx + Math.sin(f.wob)*0.35;
+      f.y += f.vy;
+
+      if(f.y > H()+10){ f.y = -10; f.x = rnd(0, W()); }
+      if(f.x < -10) f.x = W()+10;
+      if(f.x > W()+10) f.x = -10;
+
+      ctx.beginPath();
+      ctx.globalAlpha = f.a;
+      ctx.fillStyle = "rgba(255,255,255,1)";
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(step);
+  }
+  step();
+})();
+
+/* ===================== CONFETTI BURST ===================== */
+let confettiInit = false;
+function burstConfetti(){
+  const c = document.getElementById("confetti");
+  const ctx = c.getContext("2d");
+  const DPR = devicePixelRatio || 1;
+
+  function resize(){
+    c.width = innerWidth * DPR;
+    c.height = innerHeight * DPR;
+    c.style.width = innerWidth + "px";
+    c.style.height = innerHeight + "px";
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  if(!confettiInit){
+    window.addEventListener("resize", resize, {passive:true});
+    confettiInit = true;
+  }
+  resize();
+
+  const pieces = [];
+  const N = 160;
+  const colors = ["#FFD166","#FF2E63","#38D39F","#B9F6FF","#FFF3F5"];
+
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+
+  for(let i=0;i<N;i++){
+    pieces.push({
+      x: rnd(0, innerWidth),
+      y: rnd(-40, innerHeight*0.25),
+      w: rnd(4, 9),
+      h: rnd(8, 16),
+      vx: rnd(-1.2, 1.2),
+      vy: rnd(2.2, 4.6),
+      rot: rnd(0, Math.PI*2),
+      vr: rnd(-0.12, 0.12),
+      col: colors[(Math.random()*colors.length)|0],
+      life: rnd(70, 140)
+    });
+  }
+
+  let t = 0;
+  function frame(){
+    t++;
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    for(const p of pieces){
+      if(p.life <= 0) continue;
+      p.life--;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.02;
+      p.rot += p.vr;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = Math.min(1, p.life/50);
+      ctx.fillStyle = p.col;
+      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+      ctx.restore();
+    }
+    if(t < 150) requestAnimationFrame(frame);
+    else ctx.clearRect(0,0,innerWidth,innerHeight);
+  }
+  frame();
+}
+</script>
+</body>
+</html>

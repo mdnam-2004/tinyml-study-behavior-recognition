@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.uvprojx text eol=crlf
+*.ioc text eol=lf
+*.tflite binary
+*.png binary
+*.jpg binary
